@@ -31,8 +31,8 @@ use wm_common::{
 use wm_platform::{
   perf::{self, Stage},
   CompanionCover, NativeBackdropOverlay, NativeBorderOverlay, Overlay,
-  Rect, StyleBlend, SurrogateBatch, WindowZOrder, WorkspaceSurrogate,
-  HWND,
+  Rect, StyleBlend, SurrogateBatch, WindowId, WindowZOrder,
+  WorkspaceSurrogate, HWND,
 };
 
 use crate::{
@@ -998,6 +998,41 @@ struct Redraw {
   taskbar_updates: Vec<(WindowContainer, bool)>,
 }
 
+/// The focused window a brought-to-front window is restacked behind.
+struct BandAnchor {
+  id: WindowId,
+  /// Whether it is in the always-on-top band right now.
+  is_topmost: bool,
+}
+
+/// Z-order for a window brought to the front of its workspace: directly
+/// behind the focused window (`anchor`), or, for the focused window itself
+/// (`None`), the top of its own band.
+///
+/// Windows shown on top used to always get `TopMost`, each raised to the
+/// top of the band in turn, async, with a retry 10ms later. With several
+/// floating windows on top, whichever landed last ended up above the
+/// focused one. Restacking behind the focused window instead is ordered
+/// and verifiable. Only within one band: an insert-after across bands
+/// would pull the window into the anchor's band.
+fn bring_to_front_z_order(
+  shown_on_top: bool,
+  anchor: Option<BandAnchor>,
+) -> WindowZOrder {
+  let own_band = if shown_on_top {
+    WindowZOrder::TopMost
+  } else {
+    WindowZOrder::Normal
+  };
+
+  match anchor {
+    Some(anchor) if anchor.is_topmost == shown_on_top => {
+      WindowZOrder::AfterWindow(anchor.id)
+    }
+    _ => own_band,
+  }
+}
+
 #[allow(clippy::too_many_lines)]
 fn redraw_containers(
   focused_container: &Container,
@@ -1517,25 +1552,25 @@ fn redraw_containers(
     let workspace =
       window.workspace().context("Window has no workspace.")?;
 
-    let z_order = match window.state() {
-      _ if is_shown_on_top(window) => WindowZOrder::TopMost,
-      _ if should_bring_to_front => {
-        let focused_descendant = workspace
-          .descendant_focus_order()
-          .next()
-          .and_then(|container| container.as_window_container().ok());
+    let z_order = if should_bring_to_front {
+      let focused_descendant = workspace
+        .descendant_focus_order()
+        .next()
+        .and_then(|container| container.as_window_container().ok());
 
-        if let Some(focused_descendant) = focused_descendant {
-          if window.id() == focused_descendant.id() {
-            WindowZOrder::Normal
-          } else {
-            WindowZOrder::AfterWindow(focused_descendant.native().id())
-          }
-        } else {
-          WindowZOrder::Normal
-        }
-      }
-      _ => WindowZOrder::Normal,
+      bring_to_front_z_order(
+        is_shown_on_top(window),
+        focused_descendant
+          .filter(|focused| focused.id() != window.id())
+          .map(|focused| BandAnchor {
+            id: focused.native().id(),
+            is_topmost: focused.native().is_topmost(),
+          }),
+      )
+    } else if is_shown_on_top(window) {
+      WindowZOrder::TopMost
+    } else {
+      WindowZOrder::Normal
     };
 
     // A window a scrolling layout's peek hands back is uncloaked right
@@ -1560,7 +1595,12 @@ fn redraw_containers(
             .animation_manager
             .hands_back_to_companion(&window.id()) =>
       {
-        WindowZOrder::Normal
+        // `Normal` would drop an always-on-top window out of its band.
+        if is_shown_on_top(window) {
+          WindowZOrder::TopMost
+        } else {
+          WindowZOrder::Normal
+        }
       }
       z_order => z_order,
     };
@@ -3068,7 +3108,12 @@ mod tests {
   use wm_common::DisplayState;
   use wm_platform::Rect;
 
-  use super::{is_unanimated_reveal, should_note_size, FrozenStep};
+  use wm_platform::{WindowId, WindowZOrder};
+
+  use super::{
+    bring_to_front_z_order, is_unanimated_reveal, should_note_size,
+    BandAnchor, FrozenStep,
+  };
 
   #[test]
   fn a_window_still_shown_is_taken_over() {
@@ -3120,5 +3165,43 @@ mod tests {
   #[test]
   fn leaves_a_window_another_stand_in_shows_alone() {
     assert!(!is_unanimated_reveal(&DisplayState::Hidden, true, true));
+  }
+
+  #[test]
+  fn a_floating_window_on_top_goes_behind_the_focused_one() {
+    let anchor = BandAnchor { id: WindowId(7), is_topmost: true };
+    assert_eq!(
+      bring_to_front_z_order(true, Some(anchor)),
+      WindowZOrder::AfterWindow(WindowId(7))
+    );
+  }
+
+  #[test]
+  fn the_focused_window_tops_its_own_band() {
+    assert_eq!(bring_to_front_z_order(true, None), WindowZOrder::TopMost);
+    assert_eq!(bring_to_front_z_order(false, None), WindowZOrder::Normal);
+  }
+
+  #[test]
+  fn never_restacks_behind_a_window_in_the_other_band() {
+    let topmost = BandAnchor { id: WindowId(7), is_topmost: true };
+    let normal = BandAnchor { id: WindowId(8), is_topmost: false };
+    assert_eq!(
+      bring_to_front_z_order(false, Some(topmost)),
+      WindowZOrder::Normal
+    );
+    assert_eq!(
+      bring_to_front_z_order(true, Some(normal)),
+      WindowZOrder::TopMost
+    );
+  }
+
+  #[test]
+  fn a_normal_window_goes_behind_the_focused_one() {
+    let anchor = BandAnchor { id: WindowId(9), is_topmost: false };
+    assert_eq!(
+      bring_to_front_z_order(false, Some(anchor)),
+      WindowZOrder::AfterWindow(WindowId(9))
+    );
   }
 }

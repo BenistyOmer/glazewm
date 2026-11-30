@@ -544,6 +544,10 @@ pub struct GeneralConfig {
   /// launch another application).
   pub startup_commands: Vec<InvokeCommand>,
 
+  /// Programs launched once per logon, whose first window is placed as
+  /// configured. Later windows of the same programs open normally.
+  pub startup_apps: Vec<StartupAppConfig>,
+
   /// Commands to run just before the WM is shutdown.
   pub shutdown_commands: Vec<InvokeCommand>,
 
@@ -565,11 +569,48 @@ impl Default for GeneralConfig {
       default_layout: Layout::Split,
       ignore_focus_steal: false,
       startup_commands: vec![],
+      startup_apps: vec![],
       shutdown_commands: vec![],
       config_reload_commands: vec![],
       show_all_in_taskbar: false,
     }
   }
+}
+
+/// A program launched once per logon (see `GeneralConfig::startup_apps`).
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+#[serde(rename_all(serialize = "camelCase"))]
+pub struct StartupAppConfig {
+  /// Command line to launch, as `shell-exec` takes it.
+  pub run: String,
+
+  /// Windows that count as the program's. Its first one opened after
+  /// launch is placed; a launcher's own process (e.g. an updater) may
+  /// differ from the app's, so this is matched rather than the PID.
+  #[serde(rename = "match")]
+  pub match_window: Vec<WindowMatchConfig>,
+
+  /// Workspace to move the window to.
+  #[serde(default)]
+  pub workspace: Option<String>,
+
+  /// Whether moving the window leaves focus where it is, instead of
+  /// following the window to its workspace.
+  #[serde(default = "default_bool::<false>")]
+  pub silent: bool,
+
+  /// Whether to float (`true`) or tile (`false`) the window. Unset, it
+  /// opens as any other window would.
+  #[serde(default)]
+  pub floating: Option<bool>,
+
+  /// How long to wait for the window after launch before giving up.
+  #[serde(default = "default_startup_app_timeout_secs")]
+  pub timeout_secs: u64,
+}
+
+const fn default_startup_app_timeout_secs() -> u64 {
+  120
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]

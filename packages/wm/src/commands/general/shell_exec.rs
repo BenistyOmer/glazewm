@@ -68,7 +68,7 @@ pub fn shell_exec(
 /// assert_eq!(prog, r#"C:\Program Files\Git\git-bash"#);
 /// assert_eq!(args, r#"--cd=C:\Users\larsb\.glaze-wm"#);
 /// ```
-fn parse_command(
+pub fn parse_command(
   command: &str,
   state: &WmState,
 ) -> anyhow::Result<(String, String)> {

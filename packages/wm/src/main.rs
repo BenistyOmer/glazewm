@@ -53,6 +53,7 @@ mod models;
 mod overview;
 mod particles;
 mod pending_sync;
+mod startup_apps;
 mod stay_interactive;
 mod sys_tray;
 mod tab_bars;
@@ -182,6 +183,12 @@ async fn start_wm(
     error_notifier.report(&err);
   }
 
+  if let Err(err) =
+    startup_apps::launch_startup_apps(&mut wm.state, &config)
+  {
+    error_notifier.report(&err);
+  }
+
   // Create an interval for periodically cleaning up invalid windows.
   let mut cleanup_interval = tokio::time::interval(Duration::from_secs(5));
   cleanup_interval
@@ -286,6 +293,7 @@ async fn start_wm(
         wm.process_overview_action(session, action, &mut config)
       }
       _ = cleanup_interval.tick() => {
+        wm.state.startup_apps.prune_expired();
         if wm.state.is_paused {
           Ok(())
         } else {

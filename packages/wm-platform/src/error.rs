@@ -33,6 +33,9 @@ pub enum Error {
   #[error("Platform error: {0}")]
   Platform(String),
 
+  #[error("Explorer's desktop is not available yet")]
+  ShellUnavailable,
+
   #[error("Event loop has been stopped")]
   EventLoopStopped,
 

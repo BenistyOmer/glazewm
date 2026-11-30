@@ -15,6 +15,15 @@ general:
   # E.g. `["shell-exec zebar"]`.
   startup_commands: []
 
+  # Programs launched once per logon, with only their first window placed;
+  # later windows open where you are. See docs/startup-apps.md.
+  # E.g.:
+  #   - run: "spotify"
+  #     match: [{ window_process: { equals: "Spotify" } }]
+  #     workspace: "5"
+  #     silent: true
+  startup_apps: []
+
   # E.g. `["shell-exec taskkill /IM zebar.exe /F"]`.
   shutdown_commands: []
 

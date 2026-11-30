@@ -19,6 +19,7 @@ use crate::{
     },
   },
   layout::{self, Insertion},
+  startup_apps::place_startup_app_window,
   models::{
     Container, Monitor, NativeWindowProperties, NonTilingWindow,
     StackContainer, TilingWindow, WindowContainer,
@@ -172,6 +173,14 @@ fn manage_window_inner(
   // Window might be detached if `ignore` command has been invoked.
   let updated_window =
     run_manage_rules(window.clone(), &auto_stacking, state, config)?;
+
+  // A stacked window keeps the place its stack gives it.
+  let updated_window = match updated_window {
+    Some(window) if auto_stack_rule.is_none() => {
+      place_startup_app_window(window, state, config)?
+    }
+    other => other,
+  };
 
   if let Some(window) = updated_window {
     queue_managed_window_sync(

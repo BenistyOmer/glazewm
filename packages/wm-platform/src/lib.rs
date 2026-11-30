@@ -16,6 +16,7 @@ mod event_loop;
 mod external_color_source;
 mod frame_clock;
 mod hidden_alpha;
+mod launch;
 mod listeners;
 mod models;
 mod native_particles;
@@ -52,6 +53,7 @@ pub use dispatcher::*;
 pub use display::*;
 pub use error::*;
 pub use event_loop::*;
+pub use launch::*;
 pub use external_color_source::*;
 pub use frame_clock::FrameClock;
 pub use listeners::{

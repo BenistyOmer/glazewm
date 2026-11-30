@@ -48,6 +48,11 @@ windows = { version = "0.52", features = [
   "Win32_System_SystemInformation",
   "Win32_System_SystemServices",
   "Win32_System_Threading",
+  # `IShellBrowser` and the `VARIANT` arguments of
+  # `IShellDispatch2::ShellExecute`, which startup apps are launched
+  # unelevated through.
+  "Win32_System_Ole",
+  "Win32_System_Variant",
   "Win32_System_WinRT",
   "Win32_System_WinRT_Composition",
   "Win32_System_WinRT_Graphics",

@@ -1292,7 +1292,7 @@ fn default_min_max_info() -> MINMAXINFO {
 
 /// A yes-or-no `class` of `process`'s token (e.g. `TokenElevation`), or
 /// `None` if it can't be queried.
-fn token_flag(
+pub(crate) fn token_flag(
   process: HANDLE,
   class: TOKEN_INFORMATION_CLASS,
 ) -> Option<bool> {

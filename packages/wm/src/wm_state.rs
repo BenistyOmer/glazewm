@@ -81,6 +81,9 @@ pub struct WmState {
   /// Windows held back or placed by `stack.auto_stack` rules.
   pub auto_stack: AutoStackState,
 
+  /// Startup apps waiting for their first window.
+  pub startup_apps: crate::startup_apps::StartupApps,
+
   /// Windows detached for a close animation, until their app acts on the
   /// close.
   pub closing_windows: crate::closing_windows::ClosingWindows,
@@ -178,6 +181,7 @@ impl WmState {
       keybinding_cooldowns: HashMap::new(),
       ignored_windows: Vec::new(),
       auto_stack: AutoStackState::default(),
+      startup_apps: crate::startup_apps::StartupApps::default(),
       closing_windows: crate::closing_windows::ClosingWindows::default(),
       stay_interactive: crate::stay_interactive::StayInteractive::default(
       ),

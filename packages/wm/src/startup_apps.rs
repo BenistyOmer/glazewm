@@ -216,11 +216,11 @@ fn launch_with_retry(program: &str, args: &str, directory: &Path) {
         info!("Launched startup app '{program}'.");
         return;
       }
-      Err(PlatformError::ShellUnavailable) => {
+      Err(PlatformError::ShellUnavailable(reason)) => {
         if attempt == 0 {
           warn!(
-            "Explorer's desktop isn't available to launch '{program}' \
-             yet; retrying."
+            "Can't launch '{program}' through Explorer yet ({reason}); \
+             retrying."
           );
         }
         std::thread::sleep(SHELL_RETRY_INTERVAL);

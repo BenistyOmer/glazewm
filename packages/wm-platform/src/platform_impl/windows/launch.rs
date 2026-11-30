@@ -11,7 +11,7 @@ use windows::{
     System::{
       Com::{
         CoCreateInstance, CoInitializeEx, CoUninitialize, IServiceProvider,
-        CLSCTX_LOCAL_SERVER, COINIT_APARTMENTTHREADED,
+        CLSCTX_ALL, COINIT_APARTMENTTHREADED,
       },
       Threading::{GetCurrentProcess, OpenProcessToken},
       Variant::{
@@ -77,7 +77,7 @@ pub(crate) fn logon_session_id() -> crate::Result<u64> {
 /// `IShellDispatch2::ShellExecute` of Explorer's own process) is the
 /// documented way out, with no stored credentials or token juggling.
 ///
-/// Fails with `Error::ShellUnavailable` while Explorer's desktop isn't up
+/// Fails with `Error::ShellUnavailable` (naming the step) while Explorer's desktop isn't up
 /// yet, e.g. right after logon; callers retry.
 pub(crate) fn launch_via_shell(
   program: &str,
@@ -116,14 +116,18 @@ fn shell_execute(
 
 /// The `IShellDispatch2` behind the desktop window's shell view.
 fn desktop_shell_dispatch() -> crate::Result<IShellDispatch2> {
-  let unavailable = |_| crate::Error::ShellUnavailable;
+  let unavailable = |step: &'static str| {
+    move |err: windows::core::Error| {
+      crate::Error::ShellUnavailable(format!("{step}: {err}"))
+    }
+  };
 
   // SAFETY: Plain COM calls on interfaces owned by this function. A
   // missing desktop is reported, not dereferenced.
   unsafe {
     let shell_windows: IShellWindows =
-      CoCreateInstance(&ShellWindows, None, CLSCTX_LOCAL_SERVER)
-        .map_err(unavailable)?;
+      CoCreateInstance(&ShellWindows, None, CLSCTX_ALL)
+        .map_err(unavailable("ShellWindows"))?;
 
     // The desktop is found by its location, `CSIDL_DESKTOP` (0) as a
     // `VT_I4`; an empty location matches no window.
@@ -140,20 +144,26 @@ fn desktop_shell_dispatch() -> crate::Result<IShellDispatch2> {
         SWFO_NEEDDISPATCH,
         &raw mut dispatch,
       )
-      .map_err(unavailable)?;
+      .map_err(unavailable("FindWindowSW"))?;
 
     let provider: IServiceProvider = dispatch
-      .ok_or(crate::Error::ShellUnavailable)?
+      .ok_or_else(|| {
+        crate::Error::ShellUnavailable("no desktop window".to_string())
+      })?
       .cast()
-      .map_err(unavailable)?;
+      .map_err(unavailable("IServiceProvider"))?;
 
     let browser: IShellBrowser = provider
       .QueryService(&SID_STopLevelBrowser)
-      .map_err(unavailable)?;
+      .map_err(unavailable("SID_STopLevelBrowser"))?;
 
-    let view = browser.QueryActiveShellView().map_err(unavailable)?;
+    let view = browser
+      .QueryActiveShellView()
+      .map_err(unavailable("QueryActiveShellView"))?;
     let folder_view: IShellFolderViewDual =
-      view.GetItemObject(SVGIO_BACKGROUND).map_err(unavailable)?;
+      view
+        .GetItemObject(SVGIO_BACKGROUND)
+        .map_err(unavailable("GetItemObject"))?;
 
     Ok(folder_view.Application()?.cast()?)
   }

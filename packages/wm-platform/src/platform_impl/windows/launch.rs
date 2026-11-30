@@ -10,7 +10,8 @@ use windows::{
     },
     System::{
       Com::{
-        CoCreateInstance, CoInitializeEx, CoUninitialize, IServiceProvider,
+        CoCreateInstance, CoInitializeEx, CoUninitialize, IDispatch,
+        IServiceProvider,
         CLSCTX_ALL, COINIT_APARTMENTTHREADED,
       },
       Threading::{GetCurrentProcess, OpenProcessToken},
@@ -160,10 +161,13 @@ fn desktop_shell_dispatch() -> crate::Result<IShellDispatch2> {
     let view = browser
       .QueryActiveShellView()
       .map_err(unavailable("QueryActiveShellView"))?;
-    let folder_view: IShellFolderViewDual =
-      view
-        .GetItemObject(SVGIO_BACKGROUND)
-        .map_err(unavailable("GetItemObject"))?;
+    // Asked for as `IDispatch` first: the view hands out no
+    // `IShellFolderViewDual` directly (`E_NOINTERFACE`).
+    let folder_view: IShellFolderViewDual = view
+      .GetItemObject::<IDispatch>(SVGIO_BACKGROUND)
+      .map_err(unavailable("GetItemObject"))?
+      .cast()
+      .map_err(unavailable("IShellFolderViewDual"))?;
 
     Ok(folder_view.Application()?.cast()?)
   }

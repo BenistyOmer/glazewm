@@ -210,13 +210,19 @@ fn spawn_launch(program: String, args: String, directory: PathBuf) {
 }
 
 fn launch_with_retry(program: &str, args: &str, directory: &Path) {
-  for _ in 0..SHELL_RETRY_LIMIT {
+  for attempt in 0..SHELL_RETRY_LIMIT {
     match wm_platform::launch_unelevated(program, args, directory) {
       Ok(()) => {
         info!("Launched startup app '{program}'.");
         return;
       }
       Err(PlatformError::ShellUnavailable) => {
+        if attempt == 0 {
+          warn!(
+            "Explorer's desktop isn't available to launch '{program}' \
+             yet; retrying."
+          );
+        }
         std::thread::sleep(SHELL_RETRY_INTERVAL);
       }
       Err(err) => {

@@ -125,13 +125,16 @@ fn desktop_shell_dispatch() -> crate::Result<IShellDispatch2> {
       CoCreateInstance(&ShellWindows, None, CLSCTX_LOCAL_SERVER)
         .map_err(unavailable)?;
 
-    let location = empty_variant();
+    // The desktop is found by its location, `CSIDL_DESKTOP` (0) as a
+    // `VT_I4`; an empty location matches no window.
+    let location = i4_variant(0);
+    let root = empty_variant();
     let mut hwnd = 0i32;
     let mut dispatch = None;
     shell_windows
       .FindWindowSW(
         &raw const location,
-        &raw const location,
+        &raw const root,
         SWC_DESKTOP,
         &raw mut hwnd,
         SWFO_NEEDDISPATCH,

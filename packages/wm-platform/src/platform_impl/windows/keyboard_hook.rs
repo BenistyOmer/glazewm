@@ -193,6 +193,12 @@ impl KeyboardHook {
     });
 
     if should_intercept {
+      // A swallowed key would leave Win or Alt to be released as a lone
+      // tap, opening the Start menu or the app's menu bar.
+      if is_keypress {
+        super::mask_modifiers_later();
+      }
+
       return LRESULT(1);
     }
 

@@ -188,6 +188,12 @@ impl EventLoop {
     // Start the message loop. Blocks until `WM_QUIT` is received.
     loop {
       if unsafe { GetMessageW(&raw mut msg, None, 0, 0) }.as_bool() {
+        // Posted by the keyboard hook, which runs on this thread.
+        if msg.hwnd.0 == 0 && msg.message == super::WM_MASK_MODIFIERS {
+          super::mask_modifier_release();
+          continue;
+        }
+
         unsafe {
           TranslateMessage(&raw const msg);
           DispatchMessageW(&raw const msg);

@@ -15,7 +15,7 @@ pub fn update_workspace_config(
 ) -> anyhow::Result<()> {
   if workspace.is_special() {
     anyhow::bail!(
-      "The special workspace is configured by `special_workspace` in the config."
+      "Special workspaces are configured by `special_workspaces` in the config."
     );
   }
 

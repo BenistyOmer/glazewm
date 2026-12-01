@@ -132,7 +132,8 @@ keybindings:
   - commands: ["focus --urgent-window"]
     bindings: ["alt+shift+u"]
 
-  # Summon the special workspace or go back; send a window there or back.
+  # Summon the first special workspace or go back; send a window there or
+  # back. Name another with `=`, e.g. `focus --special-workspace=music`.
   - commands: ["focus --special-workspace"]
     bindings: ["alt+oem_minus"]
   - commands: ["move --special-workspace"]

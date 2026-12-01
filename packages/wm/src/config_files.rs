@@ -352,7 +352,7 @@ mod tests {
     ])
     .unwrap();
 
-    assert_eq!(loaded.value.special_workspace.name, "scratch");
+    assert_eq!(loaded.value.special_workspaces()[0].name, "scratch");
     assert!(loaded.value_str.contains("inner_gap"));
     assert!(!loaded.value_str.contains("include"));
   }
@@ -448,7 +448,7 @@ mod tests {
     ])
     .unwrap();
 
-    assert_eq!(loaded.value.special_workspace.name, "special");
+    assert_eq!(loaded.value.special_workspaces()[0].name, "special");
   }
 
   #[test]

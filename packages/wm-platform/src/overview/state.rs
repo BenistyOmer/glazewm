@@ -116,10 +116,10 @@ enum Command {
   Last,
   Enter,
 
-  /// Go to the special workspace.
+  /// Go to the first special workspace.
   Special,
 
-  /// Send the picked or carried window to the special workspace.
+  /// Send the picked or carried window to the first special workspace.
   SendToSpecial,
 
   /// Go to the workspace of a digit.
@@ -649,16 +649,20 @@ impl Interaction {
 
     let command = match input {
       OverviewInput::Move(direction) => Command::Move(direction.into()),
-      OverviewInput::FocusWorkspace(name) => {
+      OverviewInput::FocusWorkspace(name)
+      | OverviewInput::FocusSpecialWorkspace(Some(name)) => {
         let monitor = self.monitor_for(name, workspaces);
         return self.go_to(name.clone(), monitor, workspaces);
       }
-      OverviewInput::MoveToWorkspace(name) => {
+      OverviewInput::MoveToWorkspace(name)
+      | OverviewInput::MoveToSpecialWorkspace(Some(name)) => {
         let monitor = self.monitor_for(name, workspaces);
         return self.send_to(name.clone(), monitor, workspaces);
       }
-      OverviewInput::FocusSpecialWorkspace => Command::Special,
-      OverviewInput::MoveToSpecialWorkspace => Command::SendToSpecial,
+      OverviewInput::FocusSpecialWorkspace(None) => Command::Special,
+      OverviewInput::MoveToSpecialWorkspace(None) => {
+        Command::SendToSpecial
+      }
       OverviewInput::NextWorkspace | OverviewInput::PreviousWorkspace => {
         self.wheel(*input == OverviewInput::NextWorkspace, workspaces);
         return None;
@@ -792,8 +796,8 @@ impl Interaction {
     Some((name, monitor))
   }
 
-  /// Name and monitor of the special workspace, as carded on the screen
-  /// with the keyboard.
+  /// Name and monitor of the first special workspace, as carded on the
+  /// screen with the keyboard.
   fn special_workspace(
     &self,
     workspaces: &[OverviewWorkspace],
@@ -1800,14 +1804,16 @@ pub(crate) fn all_workspaces(
     .collect()
 }
 
-/// The special workspace's card its windows count on: the one displayed
-/// on its screen, if any is, else the first.
-fn home_special(workspaces: &[OverviewWorkspace]) -> Option<usize> {
+/// The card of special workspace `name` its windows count on: the one
+/// displayed on its screen, if any is, else the first.
+fn home_special(
+  workspaces: &[OverviewWorkspace],
+  name: &str,
+) -> Option<usize> {
   let specials = || {
-    workspaces
-      .iter()
-      .enumerate()
-      .filter(|(_, workspace)| workspace.is_special)
+    workspaces.iter().enumerate().filter(|(_, workspace)| {
+      workspace.is_special && workspace.name == name
+    })
   };
 
   specials()
@@ -1817,7 +1823,7 @@ fn home_special(workspaces: &[OverviewWorkspace]) -> Option<usize> {
 }
 
 /// The windows matching `query` on every screen, best first, then in
-/// order. The special workspace's windows count once, on the screen
+/// order. A special workspace's windows count once, on the screen
 /// showing it if any does, else on the first.
 fn find_matches(
   query: &str,
@@ -1827,14 +1833,14 @@ fn find_matches(
     return Vec::new();
   }
 
-  let special = home_special(workspaces);
   let query = query.to_lowercase();
 
   let mut matches = workspaces
     .iter()
     .enumerate()
     .filter(|(index, workspace)| {
-      !workspace.is_special || Some(*index) == special
+      !workspace.is_special
+        || home_special(workspaces, &workspace.name) == Some(*index)
     })
     .flat_map(|(index, workspace)| {
       let unshown = workspace
@@ -2063,7 +2069,7 @@ fn lowercase_match_score(
     .min()
 }
 
-/// Whether card `index` is the special workspace's.
+/// Whether card `index` is a special workspace's.
 fn is_special(workspaces: &[OverviewWorkspace], index: usize) -> bool {
   workspaces
     .get(index)
@@ -2893,13 +2899,46 @@ mod tests {
     let mut state = single(&workspaces, OverviewLayoutMode::Activities);
 
     assert_eq!(
-      state.input(&OverviewInput::MoveToSpecialWorkspace, &workspaces),
+      state
+        .input(&OverviewInput::MoveToSpecialWorkspace(None), &workspaces),
       None,
       "no window to send while browsing"
     );
     assert_eq!(
-      state.input(&OverviewInput::FocusSpecialWorkspace, &workspaces),
+      state
+        .input(&OverviewInput::FocusSpecialWorkspace(None), &workspaces),
       Some(focus_workspace("special"))
+    );
+  }
+
+  #[test]
+  fn the_wm_keybindings_reach_a_named_special_workspace() {
+    let mut workspaces = with_special();
+    workspaces.push(OverviewWorkspace {
+      is_special: true,
+      ..card("scratch")
+    });
+    let mut state = single(&workspaces, OverviewLayoutMode::Activities);
+
+    assert_eq!(
+      state
+        .input(&OverviewInput::FocusSpecialWorkspace(None), &workspaces),
+      Some(focus_workspace("special")),
+      "the first without a name"
+    );
+    let named = Some("scratch".to_string());
+    assert_eq!(
+      state.input(
+        &OverviewInput::FocusSpecialWorkspace(named.clone()),
+        &workspaces
+      ),
+      Some(focus_workspace("scratch"))
+    );
+    assert_eq!(
+      state
+        .input(&OverviewInput::MoveToSpecialWorkspace(named), &workspaces),
+      None,
+      "no window to send while browsing"
     );
   }
 

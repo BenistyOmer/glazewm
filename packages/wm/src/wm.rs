@@ -766,8 +766,8 @@ impl WindowManager {
           focus_urgent_window(state, config)?;
         }
 
-        if args.special_workspace {
-          focus_special_workspace(state, config)?;
+        if let Some(name) = &args.special_workspace {
+          focus_special_workspace(name.as_deref(), state, config)?;
         }
 
         let column_target = if args.first_column {
@@ -828,8 +828,13 @@ impl WindowManager {
           move_window_to_workspace(window.clone(), target, state, config)?;
         }
 
-        if args.special_workspace {
-          move_window_to_special_workspace(window.clone(), state, config)?;
+        if let Some(name) = &args.special_workspace {
+          move_window_to_special_workspace(
+            window.clone(),
+            name.as_deref(),
+            state,
+            config,
+          )?;
         }
 
         let column_target = if args.first_column {

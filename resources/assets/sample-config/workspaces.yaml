@@ -43,13 +43,18 @@ layouts:
       left: "0px"
       right: "0px"
 
-# Scratch workspace shared by all monitors and kept out of cycling.
-special_workspace:
-  # Must not be numeric, nor a name in `workspaces`.
-  name: "special"
-  # display_name: "Scratch"
-  # 'scrolling', 'split' or 'dwindle'.
-  layout: "scrolling"
+# Scratch workspaces shared by all monitors and kept out of cycling. The
+# first is the one `--special-workspace` without a name goes to. A single
+# `special_workspace:` section (one entry, not a list) is still read, as
+# the first.
+special_workspaces:
+  # Unique, not numeric, and not a name in `workspaces`.
+  - name: "special"
+    # display_name: "Scratch"
+    # 'scrolling', 'split' or 'dwindle'.
+    layout: "scrolling"
+  # - name: "music"
+  #   layout: "dwindle"
 
 workspaces:
   # Each can also set:

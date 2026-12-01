@@ -11,36 +11,44 @@ use crate::{
   wm_state::WmState,
 };
 
-/// Summons the special workspace to the focused monitor and focuses it,
-/// or goes back to the previous workspace when it is already focused.
+/// Summons special workspace `name` (the first one if `None`) to the
+/// focused monitor and focuses it, or goes back to the previous workspace
+/// when it is already focused.
+///
+/// From another special workspace, it takes that one's place on the
+/// monitor.
 pub fn focus_special_workspace(
+  name: Option<&str>,
   state: &mut WmState,
   config: &UserConfig,
 ) -> anyhow::Result<()> {
+  let name = config.special_workspace_name(name)?;
   let focused_workspace = state
     .focused_container()
     .and_then(|focused| focused.workspace())
     .context("No workspace is currently focused.")?;
 
-  let target_name = toggle_target(&focused_workspace, state, config)?;
+  let target_name = toggle_target(&focused_workspace, &name, state)?;
 
-  if !focused_workspace.is_special() {
+  if target_name == name {
     let monitor = focused_workspace.monitor().context("No monitor.")?;
-    summon_special_workspace(&monitor, state, config)?;
+    summon_special_workspace(&name, &monitor, state, config)?;
   }
 
   focus_workspace(WorkspaceTarget::Name(target_name), state, config)
 }
 
-/// Moves `window` to the special workspace, or back out of it to the
-/// previous workspace. Focus stays where it is.
+/// Moves `window` to special workspace `name` (the first one if `None`),
+/// or back out of it to the previous workspace. Focus stays where it is.
 pub fn move_window_to_special_workspace(
   window: WindowContainer,
+  name: Option<&str>,
   state: &mut WmState,
   config: &UserConfig,
 ) -> anyhow::Result<()> {
+  let name = config.special_workspace_name(name)?;
   let workspace = window.workspace().context("No workspace.")?;
-  let target_name = toggle_target(&workspace, state, config)?;
+  let target_name = toggle_target(&workspace, &name, state)?;
 
   move_window_to_workspace(
     window,
@@ -50,15 +58,16 @@ pub fn move_window_to_special_workspace(
   )
 }
 
-/// Name of the workspace a toggle from `workspace` goes to: out of the
-/// special workspace to the workspace before it, else into it.
+/// Name of the workspace a toggle of special workspace `special_name`
+/// from `workspace` goes to: out of it to the workspace before it, else
+/// into it.
 fn toggle_target(
   workspace: &Workspace,
+  special_name: &str,
   state: &WmState,
-  config: &UserConfig,
 ) -> anyhow::Result<String> {
-  if !workspace.is_special() {
-    return Ok(config.value.special_workspace.name.clone());
+  if workspace.config().name != special_name {
+    return Ok(special_name.to_string());
   }
 
   let monitor = workspace.monitor().context("No monitor.")?;
@@ -67,15 +76,14 @@ fn toggle_target(
     .context("No workspace to go back to from the special workspace.")
 }
 
-/// Activates the special workspace on `monitor`, or moves it there from
-/// another monitor.
+/// Activates special workspace `name` on `monitor`, or moves it there
+/// from another monitor.
 pub fn summon_special_workspace(
+  name: &str,
   monitor: &Monitor,
   state: &mut WmState,
   config: &UserConfig,
 ) -> anyhow::Result<()> {
-  let name = &config.value.special_workspace.name;
-
   match state.workspace_by_name(name) {
     None => {
       activate_workspace(Some(name), Some(monitor.clone()), state, config)
@@ -93,7 +101,9 @@ pub fn summon_special_workspace(
 
 #[cfg(test)]
 mod tests {
-  use wm_common::{Layout, ParsedConfig, WorkspaceSwitchDirection};
+  use wm_common::{
+    Layout, ParsedConfig, SpecialWorkspaceConfig, WorkspaceSwitchDirection,
+  };
   use wm_platform::Rect;
 
   use super::{focus_special_workspace, move_window_to_special_workspace};
@@ -169,7 +179,7 @@ mod tests {
     let config = config();
     let (mut state, left, _) = two_monitors(None);
 
-    focus_special_workspace(&mut state, &config).unwrap();
+    focus_special_workspace(None, &mut state, &config).unwrap();
     let special = focused_workspace(&state);
     assert!(special.is_special());
     assert_eq!(special.config().name, "special");
@@ -177,7 +187,7 @@ mod tests {
     assert_eq!(special.monitor().map(|m| m.id()), Some(left.id()));
     assert_eq!(state.recent_workspace_name.as_deref(), Some("1"));
 
-    focus_special_workspace(&mut state, &config).unwrap();
+    focus_special_workspace(None, &mut state, &config).unwrap();
     assert_eq!(focused_workspace(&state).config().name, "1");
     assert_eq!(
       state.recent_workspace_name.as_deref(),
@@ -191,7 +201,7 @@ mod tests {
     let config = config();
     let (mut state, left, right) = two_monitors(None);
 
-    focus_special_workspace(&mut state, &config).unwrap();
+    focus_special_workspace(None, &mut state, &config).unwrap();
     focus_workspace(
       WorkspaceTarget::Name("2".to_string()),
       &mut state,
@@ -200,7 +210,7 @@ mod tests {
     .unwrap();
     assert_eq!(focused_workspace(&state).config().name, "2");
 
-    focus_special_workspace(&mut state, &config).unwrap();
+    focus_special_workspace(None, &mut state, &config).unwrap();
     let special = focused_workspace(&state);
     assert!(special.is_special());
     assert_eq!(special.monitor().map(|m| m.id()), Some(right.id()));
@@ -213,7 +223,7 @@ mod tests {
     );
 
     // Back to what this monitor showed before.
-    focus_special_workspace(&mut state, &config).unwrap();
+    focus_special_workspace(None, &mut state, &config).unwrap();
     assert_eq!(focused_workspace(&state).config().name, "2");
   }
 
@@ -225,6 +235,7 @@ mod tests {
 
     move_window_to_special_workspace(
       window.clone().into(),
+      None,
       &mut state,
       &config,
     )
@@ -239,6 +250,7 @@ mod tests {
 
     move_window_to_special_workspace(
       window.clone().into(),
+      None,
       &mut state,
       &config,
     )
@@ -260,12 +272,87 @@ mod tests {
       )
     };
 
-    focus_special_workspace(&mut state, &config).unwrap();
+    focus_special_workspace(None, &mut state, &config).unwrap();
     assert_eq!(slide(&state), (1, WorkspaceSwitchDirection::Vertical));
 
     state.pending_sync.clear();
-    focus_special_workspace(&mut state, &config).unwrap();
+    focus_special_workspace(None, &mut state, &config).unwrap();
     assert_eq!(slide(&state), (-1, WorkspaceSwitchDirection::Vertical));
+  }
+
+  /// Config declaring workspaces "1" and "2", and special workspaces "a"
+  /// and "b".
+  fn two_specials_config() -> UserConfig {
+    UserConfig::from_parsed(ParsedConfig {
+      workspaces: mock_workspace_configs(&["1", "2"]),
+      special_workspaces: vec![
+        SpecialWorkspaceConfig {
+          name: "a".to_string(),
+          ..SpecialWorkspaceConfig::default()
+        },
+        SpecialWorkspaceConfig {
+          name: "b".to_string(),
+          layout: Layout::Dwindle,
+          ..SpecialWorkspaceConfig::default()
+        },
+      ],
+      ..ParsedConfig::default()
+    })
+  }
+
+  #[test]
+  fn a_named_special_workspace_replaces_the_shown_one() {
+    let config = two_specials_config();
+    let (mut state, left, _) = two_monitors(None);
+    let shown = |state: &WmState| focused_workspace(state).config().name;
+
+    focus_special_workspace(None, &mut state, &config).unwrap();
+    assert_eq!(shown(&state), "a", "no name is the first");
+
+    focus_special_workspace(Some("b"), &mut state, &config).unwrap();
+    let special = focused_workspace(&state);
+    assert_eq!(special.config().name, "b");
+    assert!(special.is_special());
+    assert_eq!(special.layout(), Layout::Dwindle);
+    assert_eq!(special.monitor().map(|m| m.id()), Some(left.id()));
+    assert!(state.workspace_by_name("a").is_none(), "empty, so removed");
+
+    // Back to the regular workspace, not to "a".
+    focus_special_workspace(Some("b"), &mut state, &config).unwrap();
+    assert_eq!(shown(&state), "1");
+    assert_eq!(state.recent_workspace_name.as_deref(), Some("1"));
+
+    assert!(
+      focus_special_workspace(Some("c"), &mut state, &config).is_err()
+    );
+    assert_eq!(shown(&state), "1");
+  }
+
+  #[test]
+  fn move_toggles_a_window_per_named_special_workspace() {
+    let config = two_specials_config();
+    let window = TilingWindow::mock().call();
+    let (mut state, _, _) = two_monitors(Some(&window));
+    let workspace_of =
+      |window: &TilingWindow| window.workspace().map(|w| w.config().name);
+    let move_to = |name: Option<&str>, state: &mut WmState| {
+      move_window_to_special_workspace(
+        window.clone().into(),
+        name,
+        state,
+        &config,
+      )
+      .unwrap();
+    };
+
+    move_to(Some("b"), &mut state);
+    assert_eq!(workspace_of(&window).as_deref(), Some("b"));
+
+    // Into another special workspace, then back out of it.
+    move_to(None, &mut state);
+    assert_eq!(workspace_of(&window).as_deref(), Some("a"));
+    move_to(Some("a"), &mut state);
+    assert_eq!(workspace_of(&window).as_deref(), Some("1"));
   }
 
   /// What a window rule running `move --workspace special` does, on every

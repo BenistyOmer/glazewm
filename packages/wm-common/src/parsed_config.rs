@@ -22,7 +22,11 @@ pub struct ParsedConfig {
   pub keybindings: Vec<KeybindingConfig>,
   pub layouts: LayoutsConfig,
   pub overview: OverviewConfig,
-  pub special_workspace: SpecialWorkspaceConfig,
+  /// Legacy single special workspace; read as the first of
+  /// `special_workspaces`.
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub special_workspace: Option<SpecialWorkspaceConfig>,
+  pub special_workspaces: Vec<SpecialWorkspaceConfig>,
   pub stack: StackConfig,
   pub window_behavior: WindowBehaviorConfig,
   pub window_effects: WindowEffectsConfig,
@@ -1800,7 +1804,7 @@ pub struct WorkspaceConfig {
   pub layout: Option<Layout>,
 }
 
-/// The special workspace: a scratch workspace outside the `workspaces`
+/// A special workspace: a scratch workspace outside the `workspaces`
 /// list, summoned onto the focused monitor.
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(default, rename_all(serialize = "camelCase"))]
@@ -1819,6 +1823,26 @@ impl Default for SpecialWorkspaceConfig {
       name: "special".to_string(),
       display_name: None,
       layout: Layout::Scrolling,
+    }
+  }
+}
+
+impl ParsedConfig {
+  /// The special workspaces, in order: the legacy `special_workspace`
+  /// first, then `special_workspaces`. A default one when neither is set.
+  #[must_use]
+  pub fn special_workspaces(&self) -> Vec<SpecialWorkspaceConfig> {
+    let configured = self
+      .special_workspace
+      .iter()
+      .chain(&self.special_workspaces)
+      .cloned()
+      .collect::<Vec<_>>();
+
+    if configured.is_empty() {
+      vec![SpecialWorkspaceConfig::default()]
+    } else {
+      configured
     }
   }
 }
@@ -3454,6 +3478,63 @@ mod tests {
       let twice = easing.time_reversed().time_reversed();
       assert!(near(&twice, &easing), "{easing:?}");
     }
+  }
+}
+
+#[cfg(test)]
+mod special_workspace_tests {
+  use serde_json::json;
+
+  use super::{Layout, ParsedConfig};
+
+  fn parse(value: serde_json::Value) -> ParsedConfig {
+    serde_json::from_value(value).expect("config should parse")
+  }
+
+  fn names(value: serde_json::Value) -> Vec<String> {
+    parse(value)
+      .special_workspaces()
+      .into_iter()
+      .map(|special| special.name)
+      .collect()
+  }
+
+  #[test]
+  fn defaults_to_one_special_workspace() {
+    assert_eq!(names(json!({})), vec!["special"]);
+    assert_eq!(
+      names(json!({ "special_workspaces": [] })),
+      vec!["special"]
+    );
+  }
+
+  #[test]
+  fn reads_the_legacy_single_section() {
+    let specials = parse(json!({
+      "special_workspace": { "name": "scratch", "layout": "dwindle" }
+    }))
+    .special_workspaces();
+
+    assert_eq!(specials.len(), 1);
+    assert_eq!(specials[0].name, "scratch");
+    assert_eq!(specials[0].layout, Layout::Dwindle);
+  }
+
+  #[test]
+  fn reads_a_list_after_the_legacy_section() {
+    assert_eq!(
+      names(
+        json!({ "special_workspaces": [{ "name": "a" }, { "name": "b" }] })
+      ),
+      vec!["a", "b"]
+    );
+    assert_eq!(
+      names(json!({
+        "special_workspace": { "name": "s" },
+        "special_workspaces": [{ "name": "a", "layout": "split" }]
+      })),
+      vec!["s", "a"]
+    );
   }
 }
 

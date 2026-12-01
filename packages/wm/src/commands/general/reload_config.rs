@@ -127,7 +127,12 @@ fn update_workspace_configs(
     }
 
     let workspace_config = if workspace.is_special() {
-      Some(config.special_workspace_config())
+      // A special workspace dropped from the config keeps its last one.
+      Some(
+        config
+          .special_workspace_config(&workspace.config().name)
+          .unwrap_or_else(|| workspace.config()),
+      )
     } else {
       config
         .value
@@ -211,7 +216,7 @@ fn update_window_effects(state: &mut WmState) {
 
 #[cfg(test)]
 mod tests {
-  use wm_common::{Layout, ParsedConfig};
+  use wm_common::{Layout, ParsedConfig, SpecialWorkspaceConfig};
 
   use super::update_workspace_configs;
   use crate::{
@@ -233,13 +238,19 @@ mod tests {
 
     let mut value = ParsedConfig::default();
     value.general.dynamic_workspaces = true;
-    value.special_workspace.display_name = Some("Scratch".to_string());
-    value.special_workspace.layout = Layout::Dwindle;
+    value.special_workspace = Some(SpecialWorkspaceConfig {
+      display_name: Some("Scratch".to_string()),
+      layout: Layout::Dwindle,
+      ..SpecialWorkspaceConfig::default()
+    });
     let config = UserConfig::from_parsed(value);
 
     update_workspace_configs(&mut state, &config).unwrap();
 
-    assert_eq!(special.config(), config.special_workspace_config());
+    assert_eq!(
+      Some(special.config()),
+      config.special_workspace_config("special")
+    );
     assert_eq!(special.layout(), Layout::Dwindle);
     assert!(special.is_special());
   }

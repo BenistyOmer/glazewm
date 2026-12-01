@@ -128,7 +128,7 @@ pub fn focus_workspace(
 
     deactivate_unused_workspace(state.workspaces(), state)?;
 
-    // Save the focused workspace as recent, unless it's the special one.
+    // Save the focused workspace as recent, unless it's a special one.
     if !focused_workspace.is_special() {
       state.recent_workspace_name = Some(focused_workspace.config().name);
     }
@@ -236,7 +236,7 @@ mod tests {
     value.general.dynamic_workspaces = true;
     value.workspaces = mock_workspace_configs(&["1", "2", "3"]);
     let config = UserConfig::from_parsed(value);
-    let special = config.value.special_workspace.name.clone();
+    let special = config.special_workspace_name(None).unwrap();
 
     assert_eq!(workspace_switch_direction("2", "1", &config), 1);
     assert_eq!(workspace_switch_direction("1", "3", &config), -1);

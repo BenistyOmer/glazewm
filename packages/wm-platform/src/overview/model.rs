@@ -40,8 +40,8 @@ pub struct OverviewScreen {
   /// The focused monitor, where the keyboard starts.
   pub is_focused: bool,
 
-  /// The monitor's workspaces, in order, then the special workspace,
-  /// wherever it is.
+  /// The monitor's workspaces, in order, then the special workspaces,
+  /// wherever they are.
   pub workspaces: Vec<OverviewWorkspace>,
 }
 
@@ -62,8 +62,8 @@ pub struct OverviewWorkspace {
   /// window on it activates (or creates) the workspace.
   pub is_new: bool,
 
-  /// The special workspace: shown on every monitor's overview, set apart
-  /// after the others, and reached with `Alt` + `-`.
+  /// A special workspace: shown on every monitor's overview, set apart
+  /// after the others. The first is reached with `Alt` + `-`.
   pub is_special: bool,
 
   /// Area its card shows, in physical pixels: the monitor's working area,
@@ -631,9 +631,9 @@ pub enum OverviewInput {
   /// Send the picked or carried window to the named workspace.
   MoveToWorkspace(String),
 
-  /// The same for the special workspace.
-  FocusSpecialWorkspace,
-  MoveToSpecialWorkspace,
+  /// The same for the named special workspace, or the first one.
+  FocusSpecialWorkspace(Option<String>),
+  MoveToSpecialWorkspace(Option<String>),
 
   /// Select the next or previous workspace, as the wheel does.
   NextWorkspace,
@@ -646,7 +646,7 @@ pub enum OverviewInput {
 /// What the user did in the overview.
 ///
 /// `monitor` is the ID of the screen it was picked on, which an inactive
-/// workspace is activated on and the special workspace summoned to.
+/// workspace is activated on and a special workspace summoned to.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum OverviewAction {
   /// Focus the window with this handle, switching to its workspace.

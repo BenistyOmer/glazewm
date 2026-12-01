@@ -121,7 +121,7 @@ fn zoom_curve(easing: &EasingFunction) -> OverviewCurve {
 }
 
 /// `monitor`'s screen: its workspaces, the "+" card, and the special
-/// workspace's card.
+/// workspaces' cards.
 fn overview_screen(
   state: &WmState,
   monitor: &Monitor,
@@ -146,7 +146,7 @@ fn overview_screen(
 
   workspaces.extend(new_workspace(state, monitor, area, config));
   workspaces
-    .push(special_workspace(state, area, displayed, looks, config));
+    .extend(special_workspaces(state, area, displayed, looks, config));
 
   OverviewScreen {
     id: monitor.id().as_u128(),
@@ -185,26 +185,72 @@ fn workspace_card(
   }
 }
 
-/// The special workspace's card, shown on every monitor's screen at
-/// `area`: wherever it is, or empty while it is inactive.
-fn special_workspace(
+/// The special workspaces' cards, in config order, shown on every
+/// monitor's screen at `area`. An active one no longer in the config
+/// comes after them.
+fn special_workspaces(
   state: &WmState,
   area: &Rect,
   displayed: Option<Uuid>,
   looks: &WindowLooks,
   config: &UserConfig,
+) -> Vec<OverviewWorkspace> {
+  let configs = config.special_workspace_configs();
+  let active = state
+    .workspaces()
+    .into_iter()
+    .filter(Workspace::is_special)
+    .collect::<Vec<_>>();
+  let unconfigured = active
+    .iter()
+    .filter(|workspace| {
+      !configs
+        .iter()
+        .any(|config| config.name == workspace.config().name)
+    })
+    .map(Workspace::config);
+
+  configs
+    .iter()
+    .cloned()
+    .chain(unconfigured)
+    .map(|special_config| {
+      let workspace = active
+        .iter()
+        .find(|workspace| workspace.config().name == special_config.name);
+      special_workspace(
+        state,
+        &special_config,
+        workspace,
+        area,
+        displayed,
+        looks,
+        config,
+      )
+    })
+    .collect()
+}
+
+/// Special workspace `special_config`'s card, shown at `area`: as
+/// `workspace` (its active instance) is, wherever it is, or empty while
+/// it is inactive.
+fn special_workspace(
+  state: &WmState,
+  special_config: &WorkspaceConfig,
+  workspace: Option<&Workspace>,
+  area: &Rect,
+  displayed: Option<Uuid>,
+  looks: &WindowLooks,
+  config: &UserConfig,
 ) -> OverviewWorkspace {
-  let special = state.workspaces().into_iter().find(Workspace::is_special);
-  let own_area = special.as_ref().and_then(|workspace| {
+  let own_area = workspace.and_then(|workspace| {
     Some(workspace.monitor()?.native_properties().working_area)
   });
 
-  let (Some(workspace), Some(own_area)) = (special, own_area) else {
-    let special_config = config.special_workspace_config();
-
+  let (Some(workspace), Some(own_area)) = (workspace, own_area) else {
     return OverviewWorkspace {
-      label: workspace_label(&special_config),
-      name: special_config.name,
+      label: workspace_label(special_config),
+      name: special_config.name.clone(),
       is_special: true,
       content_rect: area.clone(),
       ..OverviewWorkspace::default()
@@ -213,7 +259,7 @@ fn special_workspace(
 
   // Shown as on its own monitor, moved onto this one.
   let mut card =
-    workspace_card(state, &workspace, &own_area, displayed, looks, config);
+    workspace_card(state, workspace, &own_area, displayed, looks, config);
   translate_card(
     &mut card,
     area.x() - own_area.x(),
@@ -677,6 +723,54 @@ mod tests {
   }
 
   #[test]
+  fn every_special_workspace_has_a_card_in_config_order() {
+    use wm_common::SpecialWorkspaceConfig;
+
+    use crate::{
+      commands::container::set_focused_descendant, models::Monitor,
+      wm_state::WmState,
+    };
+
+    let config = mock_config_with(|value| {
+      value.special_workspaces = ["a", "b"]
+        .map(|name| SpecialWorkspaceConfig {
+          name: name.to_string(),
+          ..SpecialWorkspaceConfig::default()
+        })
+        .to_vec();
+    });
+    let window = tiling("parked");
+    let second = Workspace::mock()
+      .name("b".to_string())
+      .is_special(true)
+      .tiling_containers(vec![window.into()])
+      .call();
+    let first = Workspace::mock().name("1".to_string()).call();
+    let left = Monitor::mock()
+      .workspaces(vec![second, first.clone()])
+      .call();
+    let right = mock_right_monitor(vec![Workspace::mock()
+      .name("2".to_string())
+      .call()]);
+    let state = WmState::mock(vec![left, right]);
+    set_focused_descendant(&first.into(), None);
+
+    for screen in frame(&state, &config).screens {
+      let specials = screen
+        .workspaces
+        .iter()
+        .filter(|card| card.is_special)
+        .map(|card| (card.name.as_str(), card.windows.len()))
+        .collect::<Vec<_>>();
+      assert_eq!(specials, [("a", 0), ("b", 1)]);
+      assert!(screen
+        .workspaces
+        .last()
+        .is_some_and(|card| card.is_special));
+    }
+  }
+
+  #[test]
   fn inactive_special_workspace_shows_an_empty_card() {
     use crate::{
       commands::container::set_focused_descendant, models::Monitor,
@@ -684,7 +778,10 @@ mod tests {
     };
 
     let config = mock_config_with(|value| {
-      value.special_workspace.display_name = Some("Scratch".to_string());
+      value.special_workspace = Some(wm_common::SpecialWorkspaceConfig {
+        display_name: Some("Scratch".to_string()),
+        ..wm_common::SpecialWorkspaceConfig::default()
+      });
     });
     let first = Workspace::mock().name("1".to_string()).call();
     let monitor = Monitor::mock().workspaces(vec![first.clone()]).call();

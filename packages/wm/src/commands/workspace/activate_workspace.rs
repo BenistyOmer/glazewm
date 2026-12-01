@@ -91,7 +91,7 @@ pub fn activate_workspace(
 ///
 /// A name that isn't declared in the user config is only valid when
 /// dynamic workspaces are enabled, in which case a config is synthesized
-/// for it. The special workspace is only activated by name.
+/// for it. Special workspaces are only activated by name.
 fn workspace_config(
   workspace_name: Option<&str>,
   target_monitor: Option<Monitor>,
@@ -100,12 +100,11 @@ fn workspace_config(
 ) -> anyhow::Result<WorkspaceConfig> {
   match workspace_name {
     Some(workspace_name) => {
-      let is_inactive_special = config
-        .is_special_workspace_name(workspace_name)
-        && state.workspace_by_name(workspace_name).is_none();
+      let inactive_special = config
+        .special_workspace_config(workspace_name)
+        .filter(|_| state.workspace_by_name(workspace_name).is_none());
 
-      is_inactive_special
-        .then(|| config.special_workspace_config())
+      inactive_special
         .or_else(|| {
           config
             .inactive_workspace_configs(&state.workspaces())

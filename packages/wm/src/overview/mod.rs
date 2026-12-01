@@ -226,8 +226,8 @@ fn overview_input(command: &InvokeCommand) -> Option<OverviewInput> {
     InvokeCommand::Focus(focus) => {
       if let Some(name) = &focus.workspace {
         Some(OverviewInput::FocusWorkspace(name.clone()))
-      } else if focus.special_workspace {
-        Some(OverviewInput::FocusSpecialWorkspace)
+      } else if let Some(name) = &focus.special_workspace {
+        Some(OverviewInput::FocusSpecialWorkspace(name.clone()))
       } else if focus.next_workspace
         || focus.next_active_workspace
         || focus.next_active_workspace_on_monitor
@@ -245,10 +245,10 @@ fn overview_input(command: &InvokeCommand) -> Option<OverviewInput> {
     InvokeCommand::Move(to) => {
       if let Some(name) = &to.workspace {
         Some(OverviewInput::MoveToWorkspace(name.clone()))
-      } else if to.special_workspace {
-        Some(OverviewInput::MoveToSpecialWorkspace)
       } else {
-        None
+        to.special_workspace
+          .clone()
+          .map(OverviewInput::MoveToSpecialWorkspace)
       }
     }
     _ => None,
@@ -396,11 +396,15 @@ mod tests {
       ),
       (
         vec!["focus --special-workspace"],
-        OverviewInput::FocusSpecialWorkspace,
+        OverviewInput::FocusSpecialWorkspace(None),
+      ),
+      (
+        vec!["focus --special-workspace=b"],
+        OverviewInput::FocusSpecialWorkspace(Some(named("b"))),
       ),
       (
         vec!["move --special-workspace"],
-        OverviewInput::MoveToSpecialWorkspace,
+        OverviewInput::MoveToSpecialWorkspace(None),
       ),
       (
         vec!["focus --next-active-workspace"],

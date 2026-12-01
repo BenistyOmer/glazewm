@@ -90,7 +90,7 @@ into it as `Enter` does: in the activities, a workspace not shown yet
 starts coming in, and its windows land where they really are as the zoom
 ends.
 
-The special workspace's card comes after the others (see
+The special workspaces' cards come after the others (see
 [Special workspace](#special-workspace)).
 
 After the last workspace there is a **+** for a new one: the workspace
@@ -196,7 +196,7 @@ config, whatever keys they are on:
 | `focus --direction <d>`, `move --direction <d>` | The arrow that way. |
 | `focus --workspace <name>` | Switch to it and close (or drop the carried window there). |
 | `move --workspace <name>` | Send the selected window there, or drop the carried one. |
-| `focus --special-workspace`, `move --special-workspace` | The same two, for the special workspace. |
+| `focus --special-workspace[=<name>]`, `move --special-workspace[=<name>]` | The same two, for that special workspace (the first one without a name). |
 | `focus --next-workspace`, `--prev-workspace`, and their `-active` forms | Select the next or previous workspace, as the wheel does. |
 | `close` | Close the selected window. |
 | `toggle-overview`, `shell-exec`, and the `wm-*` commands but `wm-enable-binding-mode` | Run as ever. |
@@ -275,21 +275,22 @@ match the list is on.
 
 ### Special workspace
 
-The [special workspace](./special-workspace.md) shows on every monitor's
-overview, wherever it is, after the other workspaces. It is tinted with
-the accent color and marked with a diamond before its name. While it is
-inactive or empty, it shows "Drop windows here".
+Each [special workspace](./special-workspace.md) shows on every monitor's
+overview, wherever it is, after the other workspaces, in config order.
+They are tinted with the accent color and marked with a diamond before
+their name. While one is inactive or empty, it shows "Drop windows here".
 
-- `Alt`+`-` works like `Alt` with a digit for it, and `Alt`+`Shift`+`-`
-  like `Alt`+`Shift` with one: switch to it, send the selected window
-  there, or drop the carried window there. Digits going by the cards'
-  positions skip it. It is reached like any other workspace.
-- Picking it, or one of its windows, summons it to the monitor it was
-  picked on, like `focus --special-workspace`. Dropping a window on it
-  moves the window there, wherever it is (activating it on that monitor
-  if it was inactive).
-- A search counts its windows once: on the monitor it is displayed on, if
-  any, else on the first.
+- `Alt`+`-` works like `Alt` with a digit for the first special
+  workspace on the screen, and `Alt`+`Shift`+`-` like `Alt`+`Shift` with
+  one: switch to it, send the selected window there, or drop the carried
+  window there. Digits going by the cards' positions skip special
+  workspaces. They are reached like any other workspace.
+- Picking one, or one of its windows, summons it to the monitor it was
+  picked on, like `focus --special-workspace=<name>`. Dropping a window
+  on one moves the window there, wherever it is (activating it on that
+  monitor if it was inactive).
+- A search counts each one's windows once: on the monitor it is
+  displayed on, if any, else on the first.
 
 ### Focus
 

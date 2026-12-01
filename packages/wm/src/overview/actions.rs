@@ -158,7 +158,7 @@ impl WindowManager {
 
 /// Readies workspace `name` for a pick made on the screen of monitor
 /// `monitor_id`: activates it on that monitor if it is inactive (unless
-/// it is bound to a monitor), and with `summon`, brings the special
+/// it is bound to a monitor), and with `summon`, brings a special
 /// workspace there.
 fn prepare_target(
   state: &mut WmState,
@@ -175,7 +175,7 @@ fn prepare_target(
 
   if config.is_special_workspace_name(name) {
     if summon || state.workspace_by_name(name).is_none() {
-      summon_special_workspace(&monitor, state, config)?;
+      summon_special_workspace(name, &monitor, state, config)?;
     }
     return Ok(());
   }
@@ -215,7 +215,7 @@ fn window_by_handle(
 }
 
 /// `focus --workspace <name>`, for a workspace readied by
-/// `prepare_target`; the special workspace too, which it has summoned.
+/// `prepare_target`; a special workspace too, which it has summoned.
 fn focus_workspace_command(name: String) -> InvokeCommand {
   InvokeCommand::Focus(InvokeFocusCommand {
     workspace: Some(name),

@@ -478,10 +478,11 @@ pub struct InvokeFocusCommand {
   #[clap(long)]
   pub urgent_window: bool,
 
-  /// Summon the special workspace to the focused monitor and focus it, or
-  /// go back to the previous workspace when it is already focused.
-  #[clap(long)]
-  pub special_workspace: bool,
+  /// Summon the named special workspace (the first one without a name,
+  /// e.g. `--special-workspace=scratch`) to the focused monitor and focus
+  /// it, or go back to the previous workspace when it is already focused.
+  #[clap(long, value_name = "NAME", require_equals = true, num_args = 0..=1)]
+  pub special_workspace: Option<Option<String>>,
 
   /// Focus the first column of the focused workspace's scrolling layout,
   /// scrolling it into view.
@@ -564,10 +565,10 @@ pub struct InvokeMoveCommand {
   #[clap(long)]
   pub next_empty_workspace: bool,
 
-  /// Move the window to the special workspace, or back out of it to the
-  /// previous workspace.
-  #[clap(long)]
-  pub special_workspace: bool,
+  /// Move the window to the named special workspace (the first one
+  /// without a name), or back out of it to the previous workspace.
+  #[clap(long, value_name = "NAME", require_equals = true, num_args = 0..=1)]
+  pub special_workspace: Option<Option<String>>,
 
   /// Move the focused column to the start of its scrolling layout's
   /// strip.
@@ -704,6 +705,50 @@ mod tests {
       parse(&["move", "--last-column"]).unwrap(),
       InvokeCommand::Move(InvokeMoveCommand {
         last_column: true,
+        ..
+      })
+    ));
+  }
+
+  #[test]
+  fn parses_special_workspace_flags() {
+    let parse = |args: &[&str]| {
+      InvokeCommand::try_parse_from(
+        std::iter::once("").chain(args.iter().copied()),
+      )
+    };
+    let focus_target = |args: &[&str]| match parse(args) {
+      Ok(InvokeCommand::Focus(focus)) => Ok(focus.special_workspace),
+      Ok(other) => panic!("not a focus command: {other:?}"),
+      Err(err) => Err(err),
+    };
+
+    assert_eq!(
+      focus_target(&["focus", "--special-workspace"]).unwrap(),
+      Some(None)
+    );
+    assert_eq!(
+      focus_target(&["focus", "--special-workspace=scratch"]).unwrap(),
+      Some(Some("scratch".to_string()))
+    );
+    assert_eq!(
+      focus_target(&["focus", "--workspace", "1"]).unwrap(),
+      None
+    );
+    // A name needs `=`, so a bare word is no name.
+    assert!(focus_target(&["focus", "--special-workspace", "x"]).is_err());
+
+    assert!(matches!(
+      parse(&["move", "--special-workspace=scratch"]).unwrap(),
+      InvokeCommand::Move(InvokeMoveCommand {
+        special_workspace: Some(Some(name)),
+        ..
+      }) if name == "scratch"
+    ));
+    assert!(matches!(
+      parse(&["move", "--special-workspace"]).unwrap(),
+      InvokeCommand::Move(InvokeMoveCommand {
+        special_workspace: Some(None),
         ..
       })
     ));

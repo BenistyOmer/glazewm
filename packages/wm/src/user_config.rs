@@ -119,22 +119,35 @@ impl UserConfig {
 
   /// Checks what the config's types can't express.
   fn validate(config_value: &ParsedConfig) -> anyhow::Result<()> {
-    let special_name = &config_value.special_workspace.name;
+    let specials = config_value.special_workspaces();
 
-    if special_name.is_empty() || special_name.parse::<u32>().is_ok() {
-      bail!(
-        "Special workspace name '{special_name}' must be non-empty and non-numeric."
-      );
-    }
+    for (index, special) in specials.iter().enumerate() {
+      let special_name = &special.name;
 
-    if config_value
-      .workspaces
-      .iter()
-      .any(|workspace| workspace.name == *special_name)
-    {
-      bail!(
-        "Special workspace name '{special_name}' is already used by a workspace in `workspaces`."
-      );
+      if special_name.is_empty() || special_name.parse::<u32>().is_ok() {
+        bail!(
+          "Special workspace name '{special_name}' must be non-empty and non-numeric."
+        );
+      }
+
+      if config_value
+        .workspaces
+        .iter()
+        .any(|workspace| workspace.name == *special_name)
+      {
+        bail!(
+          "Special workspace name '{special_name}' is already used by a workspace in `workspaces`."
+        );
+      }
+
+      if specials[..index]
+        .iter()
+        .any(|other| other.name == *special_name)
+      {
+        bail!(
+          "Special workspace name '{special_name}' is used more than once."
+        );
+      }
     }
 
     Ok(())
@@ -456,26 +469,76 @@ impl UserConfig {
       .position(|config| config.name == workspace_name)
   }
 
-  /// Config of the special workspace, as a regular `WorkspaceConfig`.
-  pub fn special_workspace_config(&self) -> WorkspaceConfig {
-    let special = &self.value.special_workspace;
+  /// Configs of the special workspaces, in config order, as regular
+  /// `WorkspaceConfig`s.
+  pub fn special_workspace_configs(&self) -> Vec<WorkspaceConfig> {
+    self
+      .value
+      .special_workspaces()
+      .into_iter()
+      .map(|special| WorkspaceConfig {
+        name: special.name,
+        display_name: special.display_name,
+        bind_to_monitor: None,
+        keep_alive: false,
+        layout: Some(special.layout),
+      })
+      .collect()
+  }
 
-    WorkspaceConfig {
-      name: special.name.clone(),
-      display_name: special.display_name.clone(),
-      bind_to_monitor: None,
-      keep_alive: false,
-      layout: Some(special.layout),
+  /// Config of the special workspace named `workspace_name`, if any.
+  pub fn special_workspace_config(
+    &self,
+    workspace_name: &str,
+  ) -> Option<WorkspaceConfig> {
+    self
+      .special_workspace_configs()
+      .into_iter()
+      .find(|config| config.name == workspace_name)
+  }
+
+  /// Name of the special workspace `name` refers to: itself if it is one,
+  /// the first special workspace without a name.
+  pub fn special_workspace_name(
+    &self,
+    name: Option<&str>,
+  ) -> anyhow::Result<String> {
+    let specials = self.value.special_workspaces();
+
+    match name {
+      None => specials
+        .into_iter()
+        .next()
+        .map(|special| special.name)
+        .context("No special workspace is configured."),
+      Some(name) => specials
+        .into_iter()
+        .find(|special| special.name == name)
+        .map(|special| special.name)
+        .with_context(|| format!("No special workspace named '{name}'.")),
     }
   }
 
+  /// Position of the special workspace named `workspace_name` among the
+  /// special workspaces.
+  fn special_workspace_index(
+    &self,
+    workspace_name: &str,
+  ) -> Option<usize> {
+    self
+      .value
+      .special_workspaces()
+      .iter()
+      .position(|special| special.name == workspace_name)
+  }
+
   pub fn is_special_workspace_name(&self, workspace_name: &str) -> bool {
-    self.value.special_workspace.name == workspace_name
+    self.special_workspace_index(workspace_name).is_some()
   }
 
   /// Sort key that orders configured workspaces by their config index,
   /// followed by dynamic workspaces ordered by their numeric name, and
-  /// the special workspace last.
+  /// the special workspaces last, in config order.
   ///
   /// Dynamic workspaces have no config entry, so they'd otherwise all
   /// share the same (missing) index.
@@ -483,10 +546,12 @@ impl UserConfig {
     &self,
     workspace_name: &str,
   ) -> (bool, usize, u32, String) {
+    let special_index = self.special_workspace_index(workspace_name);
+
     (
-      self.is_special_workspace_name(workspace_name),
-      self
-        .workspace_config_index(workspace_name)
+      special_index.is_some(),
+      special_index
+        .or_else(|| self.workspace_config_index(workspace_name))
         .unwrap_or(usize::MAX),
       workspace_name.parse::<u32>().unwrap_or(u32::MAX),
       workspace_name.to_string(),
@@ -495,7 +560,7 @@ impl UserConfig {
 
   /// How workspaces `a` and `b` are ordered on a monitor: configured
   /// ones by config index, then dynamic ones by number, then the special
-  /// workspace.
+  /// workspaces.
   pub fn compare_workspaces(
     &self,
     a: &str,
@@ -511,7 +576,7 @@ impl UserConfig {
   }
 
   /// Names of all workspaces in display order; the configured workspaces
-  /// plus any active dynamic workspaces, without the special workspace.
+  /// plus any active dynamic workspaces, without the special workspaces.
   ///
   /// Used to cycle through workspaces with next/previous targets, which
   /// would otherwise skip over (and fail to find an origin index for)
@@ -764,10 +829,13 @@ mod tests {
         matches!(command, InvokeCommand::ToggleOverview { .. })
       })
     }));
-    assert_eq!(config.special_workspace.name, "special");
+    assert_eq!(config.special_workspaces()[0].name, "special");
     assert!(config.keybindings.iter().any(|keybinding| {
       keybinding.commands.iter().any(|command| {
-        matches!(command, InvokeCommand::Focus(args) if args.special_workspace)
+        matches!(
+          command,
+          InvokeCommand::Focus(args) if args.special_workspace.is_some()
+        )
       })
     }));
     assert!(config.keybindings.iter().any(|keybinding| {
@@ -1049,6 +1117,30 @@ window_effects:
       "special_workspace: { name: 'web' }\nworkspaces: [{ name: 'web' }]"
     )
     .is_err());
+
+    assert!(validate(
+      "special_workspaces: [{ name: 'a' }, { name: 'b' }]\nworkspaces: [{ name: '1' }]"
+    )
+    .is_ok());
+    assert!(validate(
+      "special_workspaces: [{ name: 'a' }, { name: '3' }]"
+    )
+    .is_err());
+    assert!(validate(
+      "special_workspaces: [{ name: 'a' }, { name: 'web' }]\nworkspaces: [{ name: 'web' }]"
+    )
+    .is_err());
+
+    let duplicate = validate(
+      "special_workspace: { name: 'a' }\nspecial_workspaces: [{ name: 'a' }]",
+    )
+    .unwrap_err()
+    .to_string();
+    assert!(duplicate.contains("more than once"), "{duplicate}");
+    assert!(validate(
+      "special_workspaces: [{ name: 'b' }, { name: 'b' }]"
+    )
+    .is_err());
   }
 
   #[test]
@@ -1089,19 +1181,53 @@ window_effects:
     .expect("config should parse");
     let config = UserConfig::from_parsed(config);
 
-    let special = config.special_workspace_config();
+    let special =
+      config.special_workspace_config("scratch").expect("special");
     assert_eq!(special.name, "scratch");
     assert_eq!(special.display_name.as_deref(), Some("S"));
     assert_eq!(special.layout, Some(wm_common::Layout::Split));
     assert!(!special.keep_alive);
     assert!(config.is_special_workspace_name("scratch"));
+    assert!(!config.is_special_workspace_name("special"));
+    assert_eq!(config.special_workspace_name(None).unwrap(), "scratch");
 
     let default = UserConfig::from_parsed(ParsedConfig::default());
-    assert_eq!(default.special_workspace_config().name, "special");
+    let special = default
+      .special_workspace_config("special")
+      .expect("default");
+    assert_eq!(special.layout, Some(wm_common::Layout::Scrolling));
+  }
+
+  #[test]
+  fn special_workspaces_are_named_in_config_order() {
+    let config: ParsedConfig = serde_yaml::from_str(
+      "special_workspace: { name: 'a', layout: 'dwindle' }\n\
+       special_workspaces: [{ name: 'b', display_name: 'B', layout: 'split' }]",
+    )
+    .expect("config should parse");
+    let config = UserConfig::from_parsed(config);
+
+    let names = config
+      .special_workspace_configs()
+      .into_iter()
+      .map(|config| config.name)
+      .collect::<Vec<_>>();
+    assert_eq!(names, vec!["a", "b"]);
+    assert_eq!(config.special_workspace_name(None).unwrap(), "a");
+    assert_eq!(config.special_workspace_name(Some("b")).unwrap(), "b");
+    assert!(config.special_workspace_name(Some("c")).is_err());
     assert_eq!(
-      default.special_workspace_config().layout,
-      Some(wm_common::Layout::Scrolling)
+      config.special_workspace_config("b").and_then(|c| c.layout),
+      Some(wm_common::Layout::Split)
     );
+
+    let mut workspaces = mock_workspaces(&["b", "1", "a"]);
+    config.sort_workspaces(&mut workspaces);
+    let sorted = workspaces
+      .iter()
+      .map(|workspace| workspace.config().name)
+      .collect::<Vec<_>>();
+    assert_eq!(sorted, vec!["1", "a", "b"]);
   }
 
   #[test]
